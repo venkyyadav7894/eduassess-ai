@@ -1,0 +1,41 @@
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;800&display=swap');
+:root{--blue:#0b3d91;--blue2:#1565d8;--orange:#ff7a00;--line:#dbe3f2}
+*{box-sizing:border-box}
+body{margin:0;font-family:Montserrat,system-ui,sans-serif;background:#f3f6fc;color:#17213a;line-height:1.5}
+main{max-width:1040px;margin:0 auto;padding:0 16px 40px}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;background:var(--blue);color:#fff;padding:12px 20px;margin:0 calc(50% - 50vw);padding-inline:max(16px,calc(50vw - 504px));border-bottom:4px solid var(--orange)}
+.logo{font-size:1.5rem;font-weight:800}.logo span{color:var(--orange)}
+em{font-style:normal;font-size:.75rem;background:var(--orange);border-radius:99px;padding:3px 10px;margin:0 8px}
+h1{color:var(--blue);margin:22px 0 12px}
+h2{margin-top:0;color:var(--blue)}h2::after{content:"";display:block;width:48px;height:4px;background:var(--orange);border-radius:2px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:12px}
+.cards div{background:#fff;border-radius:14px;padding:16px;border-left:6px solid var(--orange);box-shadow:0 4px 14px #0b3d9114}
+.cards b{display:block;font-size:2rem;color:var(--blue)}
+section{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px;margin:16px 0;box-shadow:0 4px 14px #0b3d9114;overflow-x:auto}
+input,select,textarea{font:inherit;width:100%;padding:11px;margin:5px 0;border:1px solid var(--line);border-radius:8px;background:#fff;color:inherit}
+input:focus,textarea:focus,select:focus{outline:2px solid var(--blue2)}
+select{width:auto;max-width:100%}input[type=radio],input[type=checkbox]{width:auto;margin-right:8px}
+button{font:inherit;font-weight:600;background:var(--blue2);color:#fff;border:0;border-radius:8px;padding:9px 18px;margin:4px;cursor:pointer}
+button:hover,header button,.landing button{background:var(--orange)}
+details{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:8px 0;background:#f9fbff}
+summary{cursor:pointer;font-weight:600;color:var(--blue)}
+fieldset{border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:14px}legend{font-weight:600}
+label{display:block;padding:4px 0}
+progress{width:240px;max-width:100%;accent-color:var(--orange);vertical-align:middle}
+button{background:linear-gradient(90deg,#1565d8,#0b3d91);border-radius:10px}
+button:hover,header button,.landing button{background:linear-gradient(90deg,#ff9a2e,#ff6a00)}
+button:hover{transform:translateY(-1px)}
+.banner{background:linear-gradient(120deg,var(--blue),var(--blue2));color:#fff;border-radius:20px;padding:24px 28px;margin:20px 0}
+.banner h1{color:#fff;margin:0}
+.cards div{transition:transform .2s}.cards div:hover{transform:translateY(-4px)}
+.stage{display:flex;flex-wrap:wrap;gap:40px;align-items:center;justify-content:center;padding:56px 24px 90px;background:linear-gradient(135deg,#0b3d91,#1565d8);color:#fff;border-radius:0 0 50% 50%/0 0 60px 60px}
+.pitch{flex:1 1 300px;max-width:520px}.pitch h1{color:#fff;font-size:clamp(2rem,5vw,3.4rem);line-height:1.15}.pitch h1 span{color:var(--orange)}
+.landing form{flex:1 1 300px;max-width:420px;background:#fff;color:#17213a;border-radius:22px;padding:30px;text-align:center;box-shadow:0 20px 50px #0004}
+.landing form input{margin:8px 0}.landing form button{width:100%;margin:12px 0 0;padding:14px}
+.bubbles{display:flex;gap:18px}.bubbles i{font-style:normal;font-size:1.8rem;background:var(--orange);border-radius:50%;width:62px;height:62px;display:grid;place-items:center;animation:float 3s ease-in-out infinite}
+.bubbles i:nth-child(even){animation-delay:1.5s}
+@keyframes float{50%{transform:translateY(-12px)}}
+.features{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px;max-width:1040px;margin:40px auto;padding:0 16px}
+.features article{background:#fff;border-radius:16px;padding:0 20px 14px;text-align:center;box-shadow:0 14px 30px #0b3d9122}
+.features em{display:inline-block;font-size:1rem;font-weight:800;color:#fff;border-radius:0 0 12px 12px;padding:10px 26px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
