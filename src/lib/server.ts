@@ -3,7 +3,7 @@ import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 
 const g = globalThis as any;
-export const db: PrismaClient = g.db ?? (g.db = new PrismaClient());
+export const db: PrismaClient = g.db ?? (g.db = new PrismaClient({ omit: { material: { fileData: true } } }) as any);
 const key = () => {
   if (!process.env.AUTH_SECRET) throw new Error("AUTH_SECRET missing");
   return new TextEncoder().encode(process.env.AUTH_SECRET);

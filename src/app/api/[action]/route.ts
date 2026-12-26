@@ -5,7 +5,7 @@ import { GoogleGenAI } from "@google/genai";
 import { db, setSession, currentUser, finalize, closeExpired, topicStats, recommend } from "../../../lib/server";
 
 const fail = (msg: string, status = 400) => { throw Object.assign(new Error(msg), { status }); };
-const MCQ = z.object({ text: z.string().min(5), options: z.array(z.string().min(1)).length(4), correctIndex: z.number().int().min(0).max(3) });
+const MCQ = z.object({ text: z.string().min(5), options: z.array(z.string().min(1)).length(4), correctIndex: z.number().int().min(0).max(3), explanation: z.string().max(600).optional() });
 const level = z.enum(["EASY", "MEDIUM", "HARD"]);
 type Ctx = { params: Promise<{ action: string }> };
 
@@ -16,8 +16,15 @@ async function ownTopic(userId: string, id: string) {
   return (await db.topic.findFirst({ where: { id, course: { instructorId: userId } } })) ?? fail("Not your topic", 403);
 }
 
-export async function GET() {
+export async function GET(req: Request, { params }: Ctx) {
   const user = await currentUser();
+  if ((await params).action === "file") {
+    const id = new URL(req.url).searchParams.get("id") ?? "";
+    const allowed = user?.role === "INSTRUCTOR" ? { instructorId: user.id } : { enrollments: { some: { studentId: user?.id ?? "" } } };
+    const m = user && (await db.material.findFirst({ where: { id, topic: { course: allowed } }, select: { fileData: true } }));
+    if (!m?.fileData) return new Response("Not found", { status: 404 });
+    return new Response(new Uint8Array(m.fileData), { headers: { "Content-Type": "application/pdf", "Cache-Control": "private, no-store" } });
+  }
   if (!user) return NextResponse.json({ user: null });
   await closeExpired();
   const me = { id: user.id, name: user.name, role: user.role };
@@ -31,14 +38,16 @@ export async function GET() {
       topics: { include: { materials: true, questions: true } },
       assessments: { include: { attempts: { include: { student: { select: { name: true } } } }, questions: true } } } });
     const stats = await topicStats({ assessment: { course: { instructorId: user.id } } });
-    return NextResponse.json({ user: me, courses, stats });
+    const activity = await db.activity.findMany({ where: { material: { topic: { course: { instructorId: user.id } } } },
+      include: { student: { select: { name: true } }, material: { select: { title: true, url: true, fileName: true, topic: { select: { courseId: true } } } } } });
+    return NextResponse.json({ user: me, courses, stats, activity });
   }
 
   await recommend(user.id);
   const courses = await db.course.findMany({ where: { enrollments: { some: { studentId: user.id } } }, include: {
     topics: { include: { materials: true } },
     assessments: { where: { published: true }, include: {
-      questions: { include: { question: true } },
+      questions: { include: { question: { include: { topic: true } } } },
       attempts: { where: { studentId: user.id }, include: { answers: true } } } } } });
   // Send only what this student is allowed to see
   const safe = courses.map(c => ({ ...c, assessments: c.assessments.map(a => {
@@ -50,7 +59,7 @@ export async function GET() {
       attempt: at && { id: at.id, expiresAt: at.expiresAt, submitted: !!at.submittedAt, score: released ? at.score : null,
         answers: Object.fromEntries(at.answers.map(x => [x.questionId, x.selectedIndex])) },
       questions: open || released ? a.questions.map(({ question: q }) => ({ id: q.id, text: q.text, options: q.options,
-        ...(released ? { correctIndex: q.correctIndex } : {}) })) : [] };
+        ...(released ? { correctIndex: q.correctIndex, explanation: q.explanation, topic: q.topic.name } : {}) })) : [] };
   }) }));
   const stats = await topicStats({ studentId: user.id, assessment: { resultsReleased: true } });
   const recommendations = await db.recommendation.findMany({ where: { studentId: user.id, topic: { course: { enrollments: { some: { studentId: user.id } } } } }, include: { topic: { include: { materials: true } } } });
@@ -99,9 +108,37 @@ export async function POST(req: Request, { params }: Ctx) {
       case "addTopic":
         need("INSTRUCTOR"); await ownCourse(uid, b.courseId);
         await db.topic.create({ data: { courseId: b.courseId, name: z.string().min(2).parse(b.name) } }); break;
-      case "addMaterial":
+      case "deleteTopic":
+        need("INSTRUCTOR"); await ownTopic(uid, b.id);
+        if (await db.assessmentQuestion.count({ where: { question: { topicId: b.id } } })) fail("This topic is used in a quiz, so it cannot be deleted");
+        await db.topic.delete({ where: { id: b.id } }); break;
+      case "deleteMaterial":
+        need("INSTRUCTOR");
+        await db.material.deleteMany({ where: { id: b.id, topic: { course: { instructorId: uid } } } }); break;
+      case "addMaterial": {
         need("INSTRUCTOR"); await ownTopic(uid, b.topicId);
-        await db.material.create({ data: { topicId: b.topicId, title: z.string().min(2).parse(b.title), content: String(b.content) } }); break;
+        const d = z.object({ title: z.string().min(2), content: z.string().default(""), url: z.union([z.literal(""), z.string().url().startsWith("https://")]).default(""),
+          fileData: z.string().max(4_200_000).optional(), fileName: z.string().optional() }).parse(b);
+        const file = d.fileData ? Buffer.from(d.fileData, "base64") : null;
+        if (file && file.subarray(0, 4).toString() !== "%PDF") fail("Only PDF files can be stored");
+        await db.material.create({ data: { topicId: b.topicId, title: d.title, content: d.content, url: d.url || null, fileData: file, fileName: file ? d.fileName : null } });
+        break;
+      }
+      case "track": {
+        need("STUDENT");
+        const seconds = z.number().int().min(1).max(30).parse(b.seconds);
+        if (!(await db.material.findFirst({ where: { id: b.materialId, topic: { course: { enrollments: { some: { studentId: uid } } } } } }))) fail("Not your material", 403);
+        await db.activity.upsert({ where: { studentId_materialId: { studentId: uid, materialId: b.materialId } }, update: { seconds: { increment: seconds } }, create: { studentId: uid, materialId: b.materialId, seconds } });
+        break;
+      }
+      case "extract": {
+        need("INSTRUCTOR");
+        const data = z.string().min(1).max(4_200_000).parse(b.data);
+        const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+        const r = await ai.models.generateContent({ model: process.env.GEMINI_MODEL!,
+          contents: [{ inlineData: { mimeType: "application/pdf", data } }, { text: "Extract the study content of this document as plain text." }] });
+        return NextResponse.json({ text: r.text });
+      }
       case "generate": {
         need("INSTRUCTOR");
         const topic: any = await ownTopic(uid, b.topicId);
@@ -110,7 +147,7 @@ export async function POST(req: Request, { params }: Ctx) {
         const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
         const r = await ai.models.generateContent({ model: process.env.GEMINI_MODEL!, config: { responseMimeType: "application/json" },
           contents: `Write 5 ${difficulty} multiple-choice questions on "${topic.name}". Use this material if relevant: ${materials.map(m => m.content).join("\n").slice(0, 8000)}
-Return a JSON array of {"text": string, "options": [4 strings], "correctIndex": 0-3}.` });
+Return a JSON array of {"text": string, "options": [4 strings], "correctIndex": 0-3, "explanation": one sentence saying why it is correct}.` });
         const list = z.array(MCQ).min(1).max(10).parse(JSON.parse(r.text!));
         await db.question.createMany({ data: list.map(q => ({ ...q, difficulty, topicId: b.topicId, aiGenerated: true })) as any });
         break;
@@ -142,6 +179,16 @@ Return a JSON array of {"text": string, "options": [4 strings], "correctIndex": 
         await db.assessment.update({ where: { id: b.id }, data: { resultsReleased: true } });
         for (const x of a!.attempts) await recommend(x.studentId);
         break;
+      }
+      case "tips": {
+        need("STUDENT");
+        const stats = await topicStats({ studentId: uid, assessment: { resultsReleased: true, course: { enrollments: { some: { studentId: uid } } } } });
+        const s = stats.find(x => x.topicId === b.topicId) ?? fail("No result for this topic", 404);
+        const materials = await db.material.findMany({ where: { topicId: b.topicId } });
+        const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+        const r = await ai.models.generateContent({ model: process.env.GEMINI_MODEL!,
+          contents: `A student scored ${(s as any).percent}% in "${(s as any).topic}". Give a short 3-step study plan in plain text without markdown. Notes: ${materials.map(m => m.content).join("\n").slice(0, 4000)}` });
+        return NextResponse.json({ text: r.text });
       }
       case "start": {
         need("STUDENT");

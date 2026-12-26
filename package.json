@@ -1,4 +1,1 @@
-{"name":"eduassess-ai","private":true,
-"scripts":{"dev":"next dev","build":"prisma generate && next build","start":"next start","seed":"tsx prisma/seed.ts"},
-"dependencies":{"@google/genai":"^1","@prisma/client":"^6","bcryptjs":"^3","jose":"^5","next":"^15","react":"^19","react-dom":"^19","zod":"^3"},
-"devDependencies":{"prisma":"^6","tsx":"^4","typescript":"^5","@types/node":"^22","@types/react":"^19"}}
+{"name":"eduassess-ai","private":true,"scripts":{"dev":"next dev","build":"prisma generate && next build","start":"next start","seed":"tsx prisma/seed.ts","postinstall":"prisma generate"},"dependencies":{"@google/genai":"^1","@prisma/client":"^6","bcryptjs":"^3","jose":"^5","next":"^15","react":"^19","react-dom":"^19","zod":"^3"},"devDependencies":{"@types/node":"^22","@types/react":"^19","prisma":"^6","tsx":"^4","typescript":"^5"}}
