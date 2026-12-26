@@ -27,7 +27,7 @@ export async function GET(req: Request, { params }: Ctx) {
   }
   if (!user) return NextResponse.json({ user: null });
   await closeExpired();
-  const me = { id: user.id, name: user.name, role: user.role };
+  const me = { id: user.id, name: user.name, email: user.email, role: user.role };
 
   if (user.role === "ADMIN") return NextResponse.json({ user: me,
     users: await db.user.findMany({ select: { id: true, name: true, email: true, role: true } }),
@@ -56,6 +56,7 @@ export async function GET(req: Request, { params }: Ctx) {
     const released = a.resultsReleased && at?.submittedAt;
     return { id: a.id, title: a.title, durationMinutes: a.durationMinutes, passingMarks: a.passingMarks,
       total: a.questions.length, released: a.resultsReleased,
+      topics: [...new Set(a.questions.map(x => x.question.topic.name))],
       attempt: at && { id: at.id, expiresAt: at.expiresAt, submitted: !!at.submittedAt, score: released ? at.score : null,
         answers: Object.fromEntries(at.answers.map(x => [x.questionId, x.selectedIndex])) },
       questions: open || released ? a.questions.map(({ question: q }) => ({ id: q.id, text: q.text, options: q.options,
@@ -99,6 +100,10 @@ export async function POST(req: Request, { params }: Ctx) {
         need("ADMIN");
         if (!(await db.user.findFirst({ where: { id: b.instructorId, role: "INSTRUCTOR" } }))) fail("Choose an instructor");
         await db.course.create({ data: { title: z.string().min(2).parse(b.title), code: z.string().min(2).parse(b.code), instructorId: b.instructorId } }); break;
+      case "editCourse":
+        need("ADMIN"); await db.course.update({ where: { id: b.id }, data: { title: z.string().min(2).parse(b.title) } }); break;
+      case "editMaterial":
+        need("INSTRUCTOR"); await db.material.updateMany({ where: { id: b.id, topic: { course: { instructorId: uid } } }, data: { title: z.string().min(2).parse(b.title) } }); break;
       case "deleteCourse":
         need("ADMIN"); await db.course.delete({ where: { id: b.id } }); break;
       case "enroll":
