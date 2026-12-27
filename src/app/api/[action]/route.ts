@@ -151,10 +151,15 @@ export async function POST(req: Request, { params }: Ctx) {
         const materials = await db.material.findMany({ where: { topicId: b.topicId } });
         const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
         const r = await ai.models.generateContent({ model: process.env.GEMINI_MODEL!, config: { responseMimeType: "application/json" },
-          contents: `Write 5 ${difficulty} multiple-choice questions on "${topic.name}". Use this material if relevant: ${materials.map(m => m.content).join("\n").slice(0, 8000)}
+          contents: `Write ${z.coerce.number().int().min(1).max(10).parse(b.count ?? 5)} ${difficulty} multiple-choice questions on "${topic.name}". Use this material if relevant: ${materials.map(m => m.content).join("\n").slice(0, 8000)}
 Return a JSON array of {"text": string, "options": [4 strings], "correctIndex": 0-3, "explanation": one sentence saying why it is correct}.` });
         const list = z.array(MCQ).min(1).max(10).parse(JSON.parse(r.text!));
         await db.question.createMany({ data: list.map(q => ({ ...q, difficulty, topicId: b.topicId, aiGenerated: true })) as any });
+        break;
+      }
+      case "addQuestion": {
+        need("INSTRUCTOR"); await ownTopic(uid, b.topicId);
+        await db.question.create({ data: { ...(MCQ.parse(b) as any), difficulty: level.parse(b.difficulty), topicId: b.topicId, status: "APPROVED" } });
         break;
       }
       case "review": {
@@ -184,6 +189,18 @@ Return a JSON array of {"text": string, "options": [4 strings], "correctIndex": 
         await db.assessment.update({ where: { id: b.id }, data: { resultsReleased: true } });
         for (const x of a!.attempts) await recommend(x.studentId);
         break;
+      }
+      case "ask": {
+        need("STUDENT");
+        const d = z.object({ materialId: z.string(), history: z.array(z.object({ role: z.enum(["user", "model"]), text: z.string().max(4000) })).min(1).max(10) }).parse(b);
+        if (await db.attempt.findFirst({ where: { studentId: uid, submittedAt: null, expiresAt: { gt: new Date() } } })) fail("The assistant is off while you have a quiz open");
+        const m = await db.material.findFirst({ where: { id: d.materialId, topic: { course: { enrollments: { some: { studentId: uid } } } } }, include: { topic: true } });
+        if (!m) fail("Not your material", 403);
+        const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+        const r = await ai.models.generateContent({ model: process.env.GEMINI_MODEL!,
+          contents: d.history.map(h => ({ role: h.role, parts: [{ text: h.text }] })),
+          config: { systemInstruction: `You are a friendly, patient study assistant. Always reply in the same language and style as the student's latest message, including mixed styles such as Telugu typed in English letters. Explain simply, step by step, with a small example when it helps. Say so if you are not sure. Plain text without markdown. The student is studying "${(m as any).topic.name}". Notes:\n${((m as any).content ?? "").slice(0, 8000)}` } });
+        return NextResponse.json({ text: r.text });
       }
       case "tips": {
         need("STUDENT");

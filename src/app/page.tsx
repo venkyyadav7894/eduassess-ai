@@ -44,7 +44,7 @@ export default function Page() {
         <article key={t}><em>{t}</em><p>{x}</p></article>)}
     </div>
   </div>;
-  const pages = ({ ADMIN: ["Users", "Courses"], INSTRUCTOR: ["Teach", "Topics", "Assessments", "Reports"], STUDENT: ["Home", "Learn", "Quizzes", "Progress"] } as any)[d.user.role];
+  const pages = ({ ADMIN: ["Users", "Courses"], INSTRUCTOR: ["Teach", "Questions", "Topics", "Assessments", "Reports"], STUDENT: ["Home", "Learn", "Quizzes", "Progress"] } as any)[d.user.role];
   const page = pages.includes(tab) ? tab : pages[0];
   const match = (s: string) => s.toLowerCase().includes(find.toLowerCase());
   return <main><Theme />{loader}
@@ -139,6 +139,38 @@ function Theme() {
   }}>{dark ? "Light mode" : "Dark mode"}</button>;
 }
 
+// Chat helper shown beside the notes.
+function Assistant({ materialId }: any) {
+  const [chat, setChat] = useState<{ role: string; text: string }[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function ask(e: any) {
+    e.preventDefault();
+    const form = e.target, text = form.question.value.trim();
+    if (!text || busy) return;
+    const next = [...chat, { role: "user", text }];
+    setChat(next); setBusy(true); setError(""); form.reset();
+    try {
+      const r = await fetch("/api/ask", { method: "POST", body: JSON.stringify({ materialId, history: next.slice(-9) }) });
+      const j = await r.json();
+      if (!j.text) throw new Error(j.error);
+      setChat([...next, { role: "model", text: j.text.slice(0, 4000) }]);
+    } catch (err: any) {
+      setChat(chat); setError(err.message || "Could not get an answer. Try again."); form.question.value = text;
+    }
+    setBusy(false);
+  }
+  return <aside className="helper"><h3>AI study assistant</h3>
+    <div className="msgs">
+      {!chat.length && <p>Ask any doubt about these notes, in any language.</p>}
+      {chat.map((c, i) => <p key={i} className={c.role}>{c.text}</p>)}
+      {busy && <p>Thinking...</p>}
+    </div>
+    {error && <p className="wrong">{error}</p>}
+    <form onSubmit={ask}><input name="question" placeholder="Type your doubt..." maxLength={1000} autoComplete="off" /><button disabled={busy}>Ask</button></form>
+  </aside>;
+}
+
 // Shows a PDF, video or note and records how long the student uses it.
 function Material({ m }: any) {
   const [open, setOpen] = useState(false);
@@ -177,7 +209,7 @@ function Material({ m }: any) {
       {!video && !m.fileName && <article className="reader"><div>
         <button type="button" onClick={() => setOpen(false)}>← Back</button>
         <h2>{m.title}</h2><p>{m.content}</p>
-      </div></article>}
+      </div><Assistant materialId={m.id} /></article>}
     </>}
   </div>;
 }
@@ -239,24 +271,59 @@ const Stats = ({ stats }: any) => <section><h2>Topic-wise performance</h2>
   {!stats.length && <p>No results yet.</p>}</section>;
 
 function Admin({ d, submit, send, match }: any) {
+  const [role, setRole] = useState("STUDENT");
   return <>
-    <section data-page="users"><h2>Users</h2>
-      <form onSubmit={submit("addUser")}><input name="name" placeholder="Name" /><input name="email" placeholder="Email" /><input name="password" type="password" placeholder="Password (8+)" />
-        <select name="role"><option>STUDENT</option><option>INSTRUCTOR</option><option>ADMIN</option></select> <button>Add user</button></form>
-      {d.users.filter((u: any) => match(u.name + u.email + u.role)).map((u: any) => <p key={u.id}>{u.name}, {u.email}, {u.role} <button onClick={() => confirm("Delete user?") && send("deleteUser", { id: u.id })}>Delete</button></p>)}
-    </section>
-    <section data-page="courses"><h2>Courses</h2>
-      <form onSubmit={submit("addCourse")}><input name="title" placeholder="Title" /><input name="code" placeholder="Code" />
-        <select name="instructorId"><Options list={d.users.filter((u: any) => u.role === "INSTRUCTOR")} /></select> <button>Add course</button></form>
-      <form onSubmit={submit("enroll")}><select name="studentId"><Options list={d.users.filter((u: any) => u.role === "STUDENT")} /></select> <select name="courseId"><Options list={d.courses} /></select> <button>Enroll</button></form>
-      {d.courses.filter((c: any) => match(c.title + c.code)).map((c: any) => <p key={c.id}>{c.code} {c.title}: {c.instructor.name}, {c.enrollments.length} students <button onClick={() => { const title = prompt("New course title", c.title); if (title) send("editCourse", { id: c.id, title }); }}>Edit</button> <button onClick={() => confirm("Delete course and its data?") && send("deleteCourse", { id: c.id })}>Delete</button></p>)}
-    </section>
+    <div data-page="users" className="split">
+      <section><h2>Add user</h2>
+        <form onSubmit={submit("addUser")}>
+          <label>Name<input name="name" required /></label>
+          <label>Email<input name="email" type="email" required /></label>
+          <label>Password<input name="password" type="password" minLength={8} required /></label>
+          <label>Role<select name="role"><option>STUDENT</option><option>INSTRUCTOR</option><option>ADMIN</option></select></label>
+          <button>Add user</button>
+        </form>
+      </section>
+      <section><h2>User details</h2>
+        {[["STUDENT", "Students"], ["INSTRUCTOR", "Instructors"], ["ADMIN", "Admins"]].map(([key, label]) =>
+          <button type="button" className={role === key ? "chip on" : "chip"} key={key} onClick={() => setRole(key)}>{label} ({d.users.filter((u: any) => u.role === key).length})</button>)}
+        <div className="scroll"><table><thead><tr><th>#</th><th>Name</th><th>Email</th><th>Action</th></tr></thead>
+          <tbody>{d.users.filter((u: any) => u.role === role && match(u.name + u.email)).map((u: any, n: number) =>
+            <tr key={u.id}><td>{n + 1}</td><td>{u.name}</td><td>{u.email}</td>
+              <td><button type="button" className="danger" onClick={() => confirm(`Delete ${u.name}?`) && send("deleteUser", { id: u.id })}>Delete</button></td></tr>)}</tbody></table></div>
+      </section>
+    </div>
+    <div data-page="courses" className="split">
+      <div>
+        <section><h2>Add course</h2>
+          <form onSubmit={submit("addCourse")}>
+            <label>Title<input name="title" required /></label>
+            <label>Code<input name="code" required /></label>
+            <label>Instructor<select name="instructorId"><Options list={d.users.filter((u: any) => u.role === "INSTRUCTOR")} /></select></label>
+            <button>Add course</button>
+          </form>
+        </section>
+        <section><h2>Enroll student</h2>
+          <form onSubmit={submit("enroll")}>
+            <label>Student<select name="studentId"><Options list={d.users.filter((u: any) => u.role === "STUDENT")} /></select></label>
+            <label>Course<select name="courseId"><Options list={d.courses} /></select></label>
+            <button>Enroll</button>
+          </form>
+        </section>
+      </div>
+      <section><h2>Course details</h2>
+        <div className="scroll"><table><thead><tr><th>Code</th><th>Course</th><th>Instructor</th><th>Students</th><th>Actions</th></tr></thead>
+          <tbody>{d.courses.filter((c: any) => match(c.title + c.code)).map((c: any) =>
+            <tr key={c.id}><td>{c.code}</td><td>{c.title}</td><td>{c.instructor.name}</td><td>{c.enrollments.length}</td>
+              <td style={{ whiteSpace: "nowrap" }}>
+                <button type="button" className="chip" onClick={() => { const title = prompt("New course title", c.title); if (title) send("editCourse", { id: c.id, title }); }}>Edit</button>
+                <button type="button" className="danger" onClick={() => confirm("Delete course and its data?") && send("deleteCourse", { id: c.id })}>Delete</button></td></tr>)}</tbody></table></div>
+      </section>
+    </div>
   </>;
 }
 
 function Instructor({ d, submit, send, match, go }: any) {
   const [sel, setSel] = useState("");
-  const [picked, setPicked] = useState<string[]>([]);
   const download = (name: string, rows: any[][]) => {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([rows.map(r => r.map(x => `"${String(x).replace(/^[=+@-]/, "'$&").replace(/"/g, '""')}"`).join(",")).join("\n")]));
@@ -289,6 +356,7 @@ function Instructor({ d, submit, send, match, go }: any) {
       {d.courses.flatMap((c: any) => c.assessments.filter((a: any) => match(a.title + c.title)).map((a: any) =>
         <button type="button" className="tile" key={a.id} onClick={() => { setSel(c.id); go("Teach"); }}><b>{a.title}</b>{c.title} · {a.attempts.length} attempts · {a.resultsReleased ? "Released" : "Not released"}</button>))}
     </div></section>
+    <QuestionBank d={d} send={send} match={match} />
     <Picker courses={d.courses} sel={sel} setSel={setSel} match={match} />
     {d.courses.filter((c: any) => c.id === sel).map((c: any) => <section key={c.id} data-page="teach"><h2>{c.title}</h2>
       <div className="split"><div className="col">
@@ -302,29 +370,88 @@ function Instructor({ d, submit, send, match, go }: any) {
           send("addMaterial", { ...Object.fromEntries(new FormData(form)), topicId: t.id, fileData: form.dataset.pdf, fileName: form.dataset.name });
           form.reset(); delete form.dataset.pdf; delete form.dataset.name;
         }}><label>Upload PDF or TXT (max 3 MB)<input type="file" accept=".pdf,.txt" onChange={readFile} /></label><input name="title" placeholder="Material title" /><input name="url" placeholder="YouTube video link (optional)" /><textarea name="content" placeholder="Notes (filled from PDF; used by AI)" /><button>Add material</button></form>
-        <form onSubmit={submit("generate", { topicId: t.id })}><select name="difficulty"><option>EASY</option><option>MEDIUM</option><option>HARD</option></select> <button>Generate with AI</button></form>
-        {t.questions.filter((q: any) => match(q.text + q.status + q.difficulty)).map((q: any, n: number) => <form key={q.id} className={"qcard " + q.status} onSubmit={(e: any) => {
-          e.preventDefault();
-          const f = new FormData(e.target);
-          send("review", { id: q.id, text: f.get("text"), options: f.getAll("option"), correctIndex: Number(f.get("correct")), explanation: f.get("explanation"), status: e.nativeEvent.submitter.value });
-        }}>
-          <div className="qhead"><b>Question {n + 1}</b><span>{q.difficulty}</span><span className="status">{q.status}</span></div>
-          <textarea name="text" defaultValue={q.text} />
-          <div className="opts">{q.options.map((o: string, i: number) => <label key={i} className={q.correctIndex === i ? "right" : ""}>{"ABCD"[i]}<input name="option" defaultValue={o} /></label>)}</div>
-          <label>Correct option <select name="correct" defaultValue={q.correctIndex}>{[0, 1, 2, 3].map(i => <option key={i} value={i}>{"ABCD"[i]}</option>)}</select></label>
-          <textarea name="explanation" defaultValue={q.explanation ?? ""} placeholder="Explanation (students see it after results)" />
-          <button value="APPROVED">Save and approve</button> <button value="REJECTED">Reject</button>
-          <label><input type="checkbox" disabled={q.status !== "APPROVED"} checked={picked.includes(q.id)} onChange={e => setPicked(e.target.checked ? [...picked, q.id] : picked.filter(x => x !== q.id))} /> Use in assessment</label>
-        </form>)}
       </details>)}
       </div><div className="col">
-      <h3>New assessment</h3>
-      <form onSubmit={submit("addAssessment", { courseId: c.id, questionIds: picked.filter(id => c.topics.some((t: any) => t.questions.some((q: any) => q.id === id))) })}>
-        <input name="title" placeholder="Title" /><input name="durationMinutes" type="number" placeholder="Minutes" /><input name="passingMarks" type="number" placeholder="Passing marks" /><button>Publish with ticked questions</button></form>
+      <NewAssessment c={c} send={send} />
       {c.assessments.map((a: any) => <div key={a.id}><h4>{a.title} {a.resultsReleased ? "(released)" : <button onClick={() => send("release", { id: a.id })}>Release results</button>}</h4>
         <details><summary>{a.attempts.length} attempts</summary>{a.attempts.map((t: any) => <p key={t.id}>{t.student.name}: {t.submittedAt ? `${t.score}/${a.questions.length}` : "in progress"}</p>)}</details></div>)}
       </div></div>
     </section>)}
+  </>;
+}
+
+// Generate, write, review and approve questions.
+function QuestionBank({ d, send, match }: any) {
+  const [courseId, setCourseId] = useState("");
+  const [topicId, setTopicId] = useState("");
+  const [level, setLevel] = useState("MEDIUM");
+  const [count, setCount] = useState(5);
+  const [status, setStatus] = useState("DRAFT");
+  const [filter, setFilter] = useState("");
+  const course = d.courses.find((c: any) => c.id === courseId) ?? d.courses[0];
+  if (!course) return null;
+  const topic = course.topics.find((t: any) => t.id === topicId) ?? course.topics[0];
+  const all = course.topics.flatMap((t: any) => t.questions.map((q: any) => ({ ...q, topic: t })));
+  const shown = all.filter((q: any) => q.status === status && (!filter || q.topic.id === filter) && match(q.text + q.difficulty));
+  const values = (e: any) => {
+    const f = new FormData(e.target);
+    return { text: f.get("text"), options: f.getAll("option"), correctIndex: Number(f.get("correct")), explanation: f.get("explanation") };
+  };
+  const fields = (q: any) => <>
+    <textarea name="text" defaultValue={q.text} placeholder="Question" required />
+    <div className="opts">{[0, 1, 2, 3].map(i => <label key={i} className={q.correctIndex === i ? "right" : ""}>{"ABCD"[i]}<input name="option" defaultValue={q.options?.[i]} required /></label>)}</div>
+    <label>Correct option <select name="correct" defaultValue={q.correctIndex ?? 0}>{[0, 1, 2, 3].map(i => <option key={i} value={i}>{"ABCD"[i]}</option>)}</select></label>
+    <textarea name="explanation" defaultValue={q.explanation ?? ""} placeholder="Explanation (students see it after results)" />
+  </>;
+  return <div data-page="questions" className="split">
+    <div>
+      <section><h2>Make questions with AI</h2>
+        <label>Course<select value={course.id} onChange={e => { setCourseId(e.target.value); setTopicId(""); setFilter(""); }}><Options list={d.courses} /></select></label>
+        <label>Topic<select value={topic?.id ?? ""} onChange={e => setTopicId(e.target.value)}><Options list={course.topics} /></select></label>
+        <label>Difficulty<select value={level} onChange={e => setLevel(e.target.value)}><option>EASY</option><option>MEDIUM</option><option>HARD</option></select></label>
+        <label>How many (1 to 10)<input type="number" min={1} max={10} value={count} onChange={e => setCount(Number(e.target.value))} /></label>
+        <button type="button" disabled={!topic} onClick={() => { setStatus("DRAFT"); send("generate", { topicId: topic.id, difficulty: level, count }); }}>Make {count} questions</button>
+      </section>
+      {topic && <section><details><summary>Write a question yourself</summary>
+        <form onSubmit={(e: any) => { e.preventDefault(); send("addQuestion", { ...values(e), topicId: topic.id, difficulty: level }); e.target.reset(); }}>
+          {fields({})}<button>Add to {topic.name}</button></form></details></section>}
+    </div>
+    <section><h2>Review before students see them</h2>
+      {[["DRAFT", "To review"], ["APPROVED", "Approved"], ["REJECTED", "Rejected"]].map(([key, label]) =>
+        <button type="button" key={key} className={status === key ? "chip on" : "chip"} onClick={() => setStatus(key)}>{label} {all.filter((q: any) => q.status === key).length}</button>)}
+      <label>Topic<select value={filter} onChange={e => setFilter(e.target.value)}><option value="">All topics</option><Options list={course.topics} /></select></label>
+      <div className="scroll">
+        {!shown.length && <p>No questions here.</p>}
+        {shown.map((q: any) => <form key={q.id} className={"qcard " + q.status} onSubmit={(e: any) => {
+          e.preventDefault();
+          send("review", { id: q.id, ...values(e), status: e.nativeEvent.submitter.value });
+        }}>
+          <div className="qhead"><b>{q.topic.name}</b><span>{q.difficulty}</span><span>{q.status}</span></div>
+          {fields(q)}
+          <button value="APPROVED">Save and approve</button> <button value="REJECTED">Reject</button>
+        </form>)}
+      </div>
+    </section>
+  </div>;
+}
+
+// Approved questions, grouped by topic.
+function NewAssessment({ c, send }: any) {
+  const [picked, setPicked] = useState<string[]>([]);
+  const toggle = (ids: string[], on: boolean) => setPicked(on ? [...new Set([...picked, ...ids])] : picked.filter(x => !ids.includes(x)));
+  return <><h3>New assessment</h3>
+    {c.topics.map((t: any) => {
+      const list = t.questions.filter((q: any) => q.status === "APPROVED");
+      const ids = list.map((q: any) => q.id);
+      return list.length > 0 && <details key={t.id}><summary>{t.name} ({ids.filter((id: string) => picked.includes(id)).length}/{list.length} selected)</summary>
+        <label><input type="checkbox" checked={ids.every((id: string) => picked.includes(id))} onChange={e => toggle(ids, e.target.checked)} /> <b>Select all</b></label>
+        {list.map((q: any) => <label key={q.id}><input type="checkbox" checked={picked.includes(q.id)} onChange={e => toggle([q.id], e.target.checked)} /> {q.text}</label>)}
+      </details>;
+    })}
+    <p>{picked.length} questions selected. Approve more on the Questions page.</p>
+    <form onSubmit={(e: any) => { e.preventDefault(); send("addAssessment", { ...Object.fromEntries(new FormData(e.target)), courseId: c.id, questionIds: picked }); }}>
+      <input name="title" placeholder="Title" required /><input name="durationMinutes" type="number" min={1} placeholder="Minutes" required /><input name="passingMarks" type="number" min={0} max={picked.length} placeholder="Passing marks" required />
+      <button disabled={!picked.length}>Publish assessment</button></form>
   </>;
 }
 

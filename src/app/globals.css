@@ -106,3 +106,31 @@ nav button[aria-current]{color:#fff}
 .p-topics [data-page]:not([data-page="topics"]),.p-assessments [data-page]:not([data-page="assessments"]){display:none}
 .p-topics .picker,.p-assessments .picker{display:none}
 [data-page="topics"] .tile b,[data-page="assessments"] .tile b{font-size:1.05rem}
+/* Admin users */
+.p-users,main:has(.p-users){max-width:1280px}
+.split[data-page="users"]{grid-template-columns:minmax(0,1fr) minmax(0,2.2fr)}
+.scroll{max-height:60vh;overflow:auto}.scroll th{position:sticky;top:0;background:var(--card)}
+button.chip:not(.mat){background:var(--card);color:var(--text);border:1px solid var(--line);box-shadow:none}
+button.chip.on:not(.mat){background:linear-gradient(90deg,#1565d8,#7b4dff,#ff7a00);color:#fff;border-color:transparent}
+button.danger:not(.mat){background:none;color:#c62828;border:1px solid #c62828;box-shadow:none;padding:4px 14px}
+button.danger:not(.mat):hover{background:#c62828;color:#fff}
+@media(max-width:800px){.split[data-page="users"]{grid-template-columns:1fr}}
+.p-courses,main:has(.p-courses){max-width:1280px}
+.split[data-page="courses"]{grid-template-columns:minmax(0,1fr) minmax(0,2.2fr)}
+.split[data-page] select{display:block;width:100%}
+@media(max-width:800px){.split[data-page="courses"]{grid-template-columns:1fr}}
+/* Question bank */
+.p-questions,main:has(.p-questions){max-width:1280px}
+.p-questions [data-page]:not([data-page="questions"]),.p-questions .picker{display:none}
+.split[data-page="questions"]{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+button:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:800px){.split[data-page="questions"]{grid-template-columns:1fr}}
+/* Notes with assistant */
+.reader{display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);gap:16px;align-items:start}
+.reader>div{width:100%}
+.helper{position:sticky;top:0;display:flex;flex-direction:column;height:calc(100vh - 48px);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.msgs{flex:1;overflow:auto}.msgs p{padding:8px 12px;border-radius:12px;background:var(--bg)}
+.msgs p.user{background:#1557c0;color:#fff;margin-left:32px}
+@media(max-width:800px){.reader{grid-template-columns:1fr}.helper{position:static;height:420px}}
+/* Full-page reader: backdrop-filter would trap the fixed reader inside its box */
+section,details,.testline,.cards div{backdrop-filter:none}
