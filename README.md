@@ -96,4 +96,4 @@ PDF and TXT upload, YouTube video materials, learning time tracking, AI study pl
 
 ## AI usage declaration
 
-I used an AI assistant (Claude by Anthropic) during development. It generated most of the application code, designed the structure and database schema, and guided setup, debugging and deployment. I set up the services, ran and tested the application, and deployed it. The application itself uses the Google Gemini API for question generation and study plans.
+I used an AI assistant (Claude,gemini) during development. It generated most of the application code, I the structure and database schema, and guided setup, debugging and deployment. I set up the services, ran and tested the application, and deployed it. The application itself uses the Google Gemini API for question generation and study plans.
