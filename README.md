@@ -5,7 +5,7 @@
 
 - **Live application:** https://eduassess-ai.vercel.app/
 - **Repository:** https://github.com/venkyyadav7894/eduassess-ai
-- **Demo video:** ADD-VIDEO-LINK-HERE
+- **Demo video:** https://drive.google.com/file/d/19FnbE_qX2kGXH4NfS1Zq9qmBLpvlZjHl/view?usp=sharing
 
 ## Test logins
 
